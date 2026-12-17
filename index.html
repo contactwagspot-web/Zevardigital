@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AURELIA — The Mansion</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior:auto; }
+  body {
+    background:#05060a;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    color:#e8e2d4;
+    overflow-x:hidden;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@200;400;600&display=swap');
+
+  /* ---------- WebGL canvas ---------- */
+  #scene {
+    position:fixed; inset:0; width:100vw; height:100vh;
+    display:block; z-index:1;
+  }
+
+  /* ---------- Scroll track ---------- */
+  #scroll-space { height:12000px; position:relative; z-index:2; pointer-events:none; }
+
+  /* ---------- Loading screen ---------- */
+  #loader {
+    position:fixed; inset:0; z-index:100; background:#05060a;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition:opacity 1.6s ease, visibility 1.6s;
+  }
+  #loader.done { opacity:0; visibility:hidden; }
+  #loader .crest {
+    font-size:14px; letter-spacing:.9em; text-transform:uppercase;
+    color:#c9a961; font-family:'Montserrat',sans-serif; font-weight:200;
+    margin-bottom:18px; text-indent:.9em;
+  }
+  #loader h1 {
+    font-size:clamp(40px,7vw,90px); font-weight:400; font-style:italic;
+    letter-spacing:.06em;
+  }
+  #loadbar { width:220px; height:1px; background:rgba(201,169,97,.2); margin-top:42px; position:relative; overflow:hidden; }
+  #loadbar span { position:absolute; left:0; top:0; height:100%; width:0%; background:#c9a961; transition:width .3s; }
+  #loadmsg { margin-top:16px; font-size:10px; letter-spacing:.4em; text-transform:uppercase; color:#6f6a5c; font-family:'Montserrat',sans-serif; }
+
+  /* ---------- HUD ---------- */
+  .vignette {
+    position:fixed; inset:0; z-index:5; pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%);
+  }
+  .grain {
+    position:fixed; inset:0; z-index:6; pointer-events:none; opacity:.05;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  }
+  .letterbox { position:fixed; left:0; right:0; height:0; background:#000; z-index:7; pointer-events:none; transition:height 1.2s cubic-bezier(.7,0,.3,1); }
+  #lb-top { top:0; } #lb-bot { bottom:0; }
+  body.cinema .letterbox { height:7vh; }
+
+  /* brand */
+  #brand {
+    position:fixed; top:34px; left:40px; z-index:10; pointer-events:none;
+    font-family:'Montserrat',sans-serif;
+  }
+  #brand .b1 { font-size:11px; letter-spacing:.55em; color:#c9a961; text-transform:uppercase; font-weight:600; }
+  #brand .b2 { font-size:9px; letter-spacing:.4em; color:rgba(232,226,212,.45); text-transform:uppercase; margin-top:6px; font-weight:200; }
+
+  /* progress rail */
+  #rail { position:fixed; right:38px; top:50%; transform:translateY(-50%); z-index:10; display:flex; flex-direction:column; gap:22px; pointer-events:none; }
+  #rail .dot { width:5px; height:5px; border-radius:50%; background:rgba(232,226,212,.22); transition:all .5s; }
+  #rail .dot.on { background:#c9a961; box-shadow:0 0 12px #c9a961; transform:scale(1.7); }
+  #counter { position:fixed; right:32px; bottom:30px; z-index:10; font-family:'Montserrat',sans-serif;
+    font-size:10px; letter-spacing:.3em; color:rgba(232,226,212,.5); pointer-events:none; }
+  #counter b { color:#c9a961; font-weight:400; }
+
+  /* captions */
+  .caption {
+    position:fixed; left:50%; bottom:12vh; transform:translateX(-50%);
+    z-index:9; text-align:center; pointer-events:none; width:min(860px, 88vw);
+    opacity:0; transition:opacity 1.1s ease, transform 1.1s cubic-bezier(.2,.8,.2,1);
+  }
+  .caption.show { opacity:1; transform:translateX(-50%) translateY(-10px); }
+  .caption .kicker {
+    font-family:'Montserrat',sans-serif; font-size:10px; letter-spacing:.55em;
+    text-transform:uppercase; color:#c9a961; margin-bottom:14px; text-indent:.55em; font-weight:200;
+  }
+  .caption h2 { font-size:clamp(30px,4.6vw,58px); font-weight:400; font-style:italic; line-height:1.1;
+    text-shadow:0 4px 40px rgba(0,0,0,.8); }
+  .caption p { margin-top:14px; font-family:'Montserrat',sans-serif; font-size:12px; font-weight:200;
+    letter-spacing:.18em; color:rgba(232,226,212,.62); }
+
+  /* scroll hint */
+  #hint {
+    position:fixed; bottom:26px; left:50%; transform:translateX(-50%); z-index:10;
+    font-family:'Montserrat',sans-serif; font-size:9px; letter-spacing:.5em; text-transform:uppercase;
+    color:rgba(232,226,212,.55); pointer-events:none; text-indent:.5em;
+    animation:hintbob 2.4s ease-in-out infinite; transition:opacity .8s;
+  }
+  @keyframes hintbob { 0%,100%{ transform:translateX(-50%) translateY(0);} 50%{ transform:translateX(-50%) translateY(8px);} }
+
+  #finale {
+    position:fixed; inset:0; z-index:11; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none; transition:opacity 1.6s ease; text-align:center;
+  }
+  #finale.show { opacity:1; }
+  #finale h2 { font-size:clamp(44px,8vw,110px); font-style:italic; font-weight:400; }
+  #finale .sub { font-family:'Montserrat',sans-serif; font-size:11px; letter-spacing:.6em; text-transform:uppercase;
+    color:#c9a961; margin-top:22px; font-weight:200; text-indent:.6em; }
+  #finale .cta {
+    margin-top:44px; font-family:'Montserrat',sans-serif; font-size:10px; letter-spacing:.4em; text-transform:uppercase;
+    border:1px solid rgba(201,169,97,.5); color:#e8e2d4; padding:16px 44px; background:transparent;
+    transition:all .5s; cursor:pointer;
+  }
+  #finale .cta:hover { background:#c9a961; color:#05060a; letter-spacing:.55em; }
+
+  @media (max-width:700px){ #rail{right:18px} #brand{left:22px;top:22px} .caption{bottom:15vh} }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div class="vignette"></div>
+<div class="grain"></div>
+<div class="letterbox" id="lb-top"></div>
+<div class="letterbox" id="lb-bot"></div>
+
+<div id="loader">
+  <div class="crest">Est. MMXXVI</div>
+  <h1>Aurelia</h1>
+  <div id="loadbar"><span id="loadfill"></span></div>
+  <div id="loadmsg">Constructing the estate</div>
+</div>
+
+<div id="brand">
+  <div class="b1">Aurelia</div>
+  <div class="b2">Private Estate · 12,000 m²</div>
+</div>
+
+<div id="rail"></div>
+<div id="counter"><b>01</b> / 08</div>
+
+<div class="caption" id="cap0"><div class="kicker">Scene 01 — Arrival</div><h2>High above the hills, a light that never sleeps.</h2><p>SCROLL TO DESCEND</p></div>
+<div class="caption" id="cap1"><div class="kicker">Scene 02 — The Gates</div><h2>Wrought iron opens for no one else.</h2></div>
+<div class="caption" id="cap2"><div class="kicker">Scene 03 — The Approach</div><h2>A driveway of three hundred metres, lined in linden trees.</h2></div>
+<div class="caption" id="cap3"><div class="kicker">Scene 04 — The Facade</div><h2>Forty rooms. One address. Zero compromise.</h2></div>
+<div class="caption" id="cap4"><div class="kicker">Scene 05 — The Garage</div><h2>Eight bays. A museum that happens to start its engines.</h2></div>
+<div class="caption" id="cap5"><div class="kicker">Scene 06 — The Foyer</div><h2>Marble from Carrara, silence from everywhere else.</h2></div>
+<div class="caption" id="cap6"><div class="kicker">Scene 07 — The Great Hall</div><h2>Where the evening is measured in candlelight.</h2></div>
+<div class="caption" id="cap7"><div class="kicker">Scene 08 — The Gardens</div><h2>An infinity edge poured straight into the valley.</h2></div>
+
+<div id="finale">
+  <h2>Aurelia</h2>
+  <div class="sub">By private appointment only</div>
+  <button class="cta" onclick="window.scrollTo({top:0,behavior:'smooth'})">Return to the sky</button>
+</div>
+
+<div id="hint">Scroll</div>
+<div id="scroll-space"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================
+   AURELIA — scroll-driven cinematic 3D estate
+   One scene graph, keyframed camera, scrubbed by page scroll.
+   ============================================================ */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a14);
+scene.fog = new THREE.FogExp2(0x070a14, 0.0055);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 2000);
+
+/* ---------- helpers ---------- */
+const M = {
+  stone : new THREE.MeshStandardMaterial({ color:0x8d8577, roughness:.92 }),
+  stoneD: new THREE.MeshStandardMaterial({ color:0x6e675b, roughness:.95 }),
+  roof  : new THREE.MeshStandardMaterial({ color:0x2b2f36, roughness:.85 }),
+  glass : new THREE.MeshStandardMaterial({ color:0xffd98a, emissive:0xffc46b, emissiveIntensity:1.6, roughness:.2 }),
+  glassD: new THREE.MeshStandardMaterial({ color:0x101820, roughness:.1, metalness:.6 }),
+  metal : new THREE.MeshStandardMaterial({ color:0x1a1c20, roughness:.4, metalness:.85 }),
+  gold  : new THREE.MeshStandardMaterial({ color:0xc9a961, roughness:.28, metalness:.9 }),
+  wood  : new THREE.MeshStandardMaterial({ color:0x4a3423, roughness:.8 }),
+  marble: new THREE.MeshStandardMaterial({ color:0xd9d3c5, roughness:.25, metalness:.05 }),
+  lawn  : new THREE.MeshStandardMaterial({ color:0x1d2b1a, roughness:1 }),
+  hedge : new THREE.MeshStandardMaterial({ color:0x16240f, roughness:1 }),
+  trunk : new THREE.MeshStandardMaterial({ color:0x3a2d20, roughness:1 }),
+  water : new THREE.MeshStandardMaterial({ color:0x0d2436, roughness:.05, metalness:.4 }),
+  gravel: new THREE.MeshStandardMaterial({ color:0x55504a, roughness:1 }),
+};
+function box(w,h,d,mat,x,y,z,parent,shadow=true){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); m.castShadow = shadow; m.receiveShadow = true;
+  (parent||scene).add(m); return m;
+}
+function cyl(rt,rb,h,seg,mat,x,y,z,parent){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true;
+  (parent||scene).add(m); return m;
+}
+
+/* ---------- lighting ---------- */
+scene.add(new THREE.HemisphereLight(0x2a3550, 0x0b0d08, .55));
+const moon = new THREE.DirectionalLight(0x9fb4ff, .55);
+moon.position.set(-140, 190, -80);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048,2048);
+moon.shadow.camera.left=-160; moon.shadow.camera.right=160;
+moon.shadow.camera.top=160; moon.shadow.camera.bottom=-160;
+moon.shadow.camera.far=600; moon.shadow.bias=-0.0006;
+scene.add(moon);
+const warm = p => { const l=new THREE.PointLight(0xffc98a, 1.1, 40, 2); l.position.set(...p); scene.add(l); return l; };
+
+/* ---------- ground & estate ---------- */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200,1200), M.lawn);
+ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+
+// hills ring
+for (let i=0;i<26;i++){
+  const a = i/26*Math.PI*2, r = 420+Math.random()*180;
+  const h = new THREE.Mesh(new THREE.ConeGeometry(120+Math.random()*120, 60+Math.random()*70, 5),
+    new THREE.MeshStandardMaterial({ color:0x0b1116, roughness:1 }));
+  h.position.set(Math.cos(a)*r, 0, Math.sin(a)*r); scene.add(h);
+}
+// stars
+const starGeo = new THREE.BufferGeometry(); const sp=[];
+for(let i=0;i<1400;i++){ const a=Math.random()*Math.PI*2, e=Math.random()*Math.PI*.48, r=900;
+  sp.push(Math.cos(a)*Math.cos(e)*r, Math.sin(e)*r+40, Math.sin(a)*Math.cos(e)*r); }
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp,3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xcdd7ff, size:1.6, sizeAttenuation:false, fog:false })));
+// moon disc
+const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(26,32), new THREE.MeshBasicMaterial({ color:0xdfe8ff, fog:false }));
+moonDisc.position.set(-380, 300, -540); moonDisc.lookAt(0,40,0); scene.add(moonDisc);
+
+// driveway (z runs from gate at z=180 to house at z=0)
+const drive = new THREE.Mesh(new THREE.PlaneGeometry(9, 190), M.gravel);
+drive.rotation.x = -Math.PI/2; drive.position.set(0, .02, 90); drive.receiveShadow = true; scene.add(drive);
+// gate pillars + open gates
+[-5.2, 5.2].forEach(x => { box(1.2,4.4,1.2, M.stoneD, x, 2.2, 180);
+  const lamp = box(.5,.7,.5, M.glass, x, 4.9, 180); warm([x,5.1,180]); });
+const gateL = box(4.4,3.2,.15, M.metal, -2.6, 1.6, 180); gateL.geometry.translate(2.2,0,0);
+const gateR = box(4.4,3.2,.15, M.metal,  2.6, 1.6, 180); gateR.geometry.translate(-2.2,0,0);
+
+// hedges + linden trees along drive
+for(let z=12; z<175; z+=14){
+  [-7.5,7.5].forEach(x=>{
+    const t = cyl(.16,.22,2.6,7, M.trunk, x, 1.3, z+ (Math.random()*4-2));
+    const c = new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random()*.7, 8, 7), M.hedge);
+    c.position.set(x, 4.4, z+(Math.random()*4-2)); c.castShadow = true; scene.add(c);
+  });
+}
+// fountain midway
+cyl(4.4,4.9,.9,24, M.stoneD, 0,.45, 95);
+const waterDisc = cyl(3.9,3.9,.25,24, M.water, 0,.85,95);
+const jet = cyl(.09,.16,4.4,8, M.water, 0, 3, 95);
+cyl(.5,.7,1.6,10, M.stone, 0,1.5,95);
+
+/* ---------- THE MANSION ---------- */
+const estate = new THREE.Group(); scene.add(estate);
+
+// main block
+box(34, 12, 16, M.stone, 0, 6, -8, estate);
+box(36, 1, 18, M.stoneD, 0, .5, -8, estate);               // plinth
+// wings
+box(12, 8.5, 13, M.stone, -24, 4.25, -7, estate);
+box(12, 8.5, 13, M.stone,  24, 4.25, -7, estate);
+box(13.4, .8, 14.4, M.roof, -24, 8.9, -7, estate);
+box(13.4, .8, 14.4, M.roof,  24, 8.9, -7, estate);
+// roof: main pitched via two slabs
+const roofL = box(20,.5,18.5, M.roof, -8.7, 13.4, -8, estate); roofL.rotation.z = .45;
+const roofR = box(20,.5,18.5, M.roof,  8.7, 13.4, -8, estate); roofR.rotation.z = -.45;
+// pediment
+const ped = new THREE.Mesh(new THREE.CylinderGeometry(0,7.4,3.4,4,1), M.stone);
+ped.rotation.y = Math.PI/4; ped.scale.set(2.3,1,1); ped.position.set(0,13.8,0.2);
+ped.castShadow = true; estate.add(ped);
+// columns
+[-5.6,-2.8,2.8,5.6].forEach(x => cyl(.55,.62,9,12, M.marble, x, 4.5, 1.2, estate));
+box(14.6, 1, 2.6, M.stoneD, 0, 9.4, 1.2, estate);          // entablature
+box(15.4, .5, 3, M.roof, 0, 10.2, 1.2, estate);           // porch roof
+// front door (opens)
+const doorPivot = new THREE.Group(); doorPivot.position.set(-1.3, 0, .35); estate.add(doorPivot);
+const door = box(2.6, 5.2, .3, M.wood, 1.3, 2.6, 0, doorPivot);
+const knob = new THREE.Mesh(new THREE.SphereGeometry(.12,10,10), M.gold); knob.position.set(2.3,2.6,.25); doorPivot.add(knob);
+box(3.4, 6.4, .5, M.stoneD, 0, 3.2, .3, estate);          // door frame backing
+// warm porch lights
+warm([-6,6,3]); warm([6,6,3]); warm([0,5.6,.8]);
+
+// windows — rows of lit & dark glass
+function window_(x,y,z,rx=0,parent=estate){
+  const w = box(1.5, 2.4, .18, Math.random()<.72 ? M.glass : M.glassD, x, y, z, parent);
+  w.rotation.y = rx;
+  // frame
+  box(1.9,.2,.22, M.stoneD, x, y+1.35, z, parent).rotation.y = rx;
+  box(1.9,.2,.22, M.stoneD, x, y-1.35, z, parent).rotation.y = rx;
+}
+for (const y of [3.4, 8.6]){
+  for (let x=-13.5; x<=13.5; x+=4.5) if (Math.abs(x)>4 || y>7) window_(x, y, .12);
+}
+[-24, 24].forEach(wx => { for (const y of [3, 6.4]) for (const dx of [-3, 0, 3]) window_(wx+dx, y, .62); });
+// window light spill
+[[-10,4,3],[10,4,3],[-24,4,3],[24,4,3]].forEach(p => warm(p));
+
+/* ---------- GARAGE (right wing, front at z=6, opening faces camera/drive) ---------- */
+const garage = new THREE.Group(); garage.position.set(17, 0, 12); estate.add(garage);
+box(20, 6, 12, M.stoneD, 0, 3, 0, garage);
+box(21, .7, 13, M.roof, 0, 6.3, 0, garage);
+// opening: dark interior box + 3 bays
+box(18.6, 4.6, .3, new THREE.MeshStandardMaterial({color:0x0a0a0c, roughness:.9}), 0, 2.4, 6.05, garage);
+// sectional door, slides up as we approach
+const gdoor = box(18.6, 4.6, .18, M.metal, 0, 2.4, 6.35, garage);
+for(let i=-7;i<=7;i+=2) box(.16,4.6,.2, M.stone, i, 2.4, 6.34, garage); // door ribs look
+warm([-6,4.6,7.6]); warm([0,4.6,7.6]); warm([6,4.6,7.6]);
+
+function car(color, x, z, parent){
+  const g = new THREE.Group(); parent.add(g);
+  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness:.25, metalness:.85 });
+  const body = box(4.4, .75, 1.9, bodyMat, 0, .72, 0, g);
+  const cab = box(2.4, .6, 1.7, bodyMat, -.2, 1.35, 0, g);
+  const glass = box(2.2,.45,1.75, M.glassD, -.2, 1.4, 0, g);
+  [[-1.5,.9],[-1.5,-.9],[1.5,.9],[1.5,-.9]].forEach(([wx,wz])=>{
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,14), M.metal);
+    w.rotation.x = Math.PI/2; w.position.set(wx,.42,wz); w.castShadow=true; g.add(w);
+  });
+  const hl = box(.12,.16,1.5, M.glass, 2.25, .75, 0, g); // glowing headlight strip
+  g.position.set(x, 0, z); return g;
+}
+car(0x7a0f16, -6.2, 3.4, garage);   // red GT
+car(0x0f1c3a,  0,   3.4, garage);   // blue tourer
+car(0x141414,  6.2, 3.4, garage);   // black saloon
+// garage floor
+const gfloor = new THREE.Mesh(new THREE.PlaneGeometry(20,12), new THREE.MeshStandardMaterial({color:0x2a2a2e, roughness:.35, metalness:.3}));
+gfloor.rotation.x=-Math.PI/2; gfloor.position.set(0,.06,0); gfloor.receiveShadow=true; garage.add(gfloor);
+
+/* ---------- INTERIOR (built under main block, y=0 floor) ---------- */
+const interior = new THREE.Group(); interior.position.set(0, 0, -8); estate.add(interior);
+// floor + walls + ceiling
+const ifloor = new THREE.Mesh(new THREE.PlaneGeometry(30,14), M.marble);
+ifloor.rotation.x=-Math.PI/2; ifloor.position.y=.08; ifloor.receiveShadow=true; interior.add(ifloor);
+box(30, 6, .4, new THREE.MeshStandardMaterial({color:0xbfae8f, roughness:.8}), 0,3,-7, interior);
+box(.4, 6, 14, new THREE.MeshStandardMaterial({color:0xb8a687, roughness:.8}), -15,3,0, interior);
+box(.4, 6, 14, new THREE.MeshStandardMaterial({color:0xb8a687, roughness:.8}),  15,3,0, interior);
+box(30, .4, 14, M.wood, 0, 6.1, 0, interior);
+// red carpet through middle
+const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4,13.6), new THREE.MeshStandardMaterial({color:0x5e0f14, roughness:.95}));
+carpet.rotation.x=-Math.PI/2; carpet.position.y=.12; interior.add(carpet);
+// chandelier
+const chand = new THREE.Group(); chand.position.set(0, 5.4, 0); interior.add(chand);
+cyl(.04,.04,1.4,6, M.gold, 0,.4,0, chand);
+for(let i=0;i<8;i++){ const a=i/8*Math.PI*2;
+  const c = new THREE.Mesh(new THREE.SphereGeometry(.14,8,8), M.glass);
+  c.position.set(Math.cos(a)*1.1, -.4, Math.sin(a)*1.1); chand.add(c); }
+const chLight = new THREE.PointLight(0xffd9a0, 1.6, 26, 2); chLight.position.set(0,4.4,0); interior.add(chLight);
+warm([-10,3.4,0]); warm([10,3.4,0]);
+// furniture — long dining hall
+const table = box(9, .5, 2.6, M.wood, 0, 1.35, 0, interior);
+box(.5,1.1,.5, M.wood, -4, .55, 0, interior); box(.5,1.1,.5, M.wood, 4, .55, 0, interior);
+for (let x=-3.6; x<=3.6; x+=1.2){
+  box(.6,1.15,.6, M.wood, x, .6,  2.1, interior);
+  box(.6,1.15,.6, M.wood, x, .6, -2.1, interior);
+}
+// candles
+for(let i=-3; i<=3; i++){ const c = cyl(.05,.07,1.1,6, M.marble, i*1.3, 2.15, 0, interior);
+  const f = new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),
+    new THREE.MeshBasicMaterial({color:0xffd27a})); f.position.set(i*1.3, 2.8, 0); interior.add(f); }
+// grand staircase at back
+for(let i=0;i<9;i++) box(6,.35,1.05, M.marble, 0, .2+i*.35, -5.6-i*1.0, interior);
+box(.35, 3.4, 9.4, M.wood, -3.2, 2.4, -9.6, interior);
+box(.35, 3.4, 9.4, M.wood,  3.2, 2.4, -9.6, interior);
+// paintings on side walls
+[-6, 0, 6].forEach((x,i) => {
+  const p = box(2.2, 3, .1, new THREE.MeshStandardMaterial({ color:[0x2a2f45,0x3a2a1a,0x1e3326][i], roughness:.6 }), x, 3.2, -6.75, interior);
+  box(2.6, 3.4, .06, M.gold, x, 3.2, -6.8, interior);
+});
+// fireplace
+box(3, 2.6, .6, M.stoneD, -12.4, 1.3, 0, interior);
+const fire = new THREE.PointLight(0xff7a2a, 1.8, 12, 2); fire.position.set(-11.6, 1.2, 0); interior.add(fire);
+
+/* ---------- BACK GARDEN (infinity pool, z negative behind house) ---------- */
+const poolBase = box(16, .3, 8, M.marble, 0, .12, -24);
+const poolWater = box(15, .1, 7, M.water, 0, .32, -24);
+const pLight = new THREE.PointLight(0x3fd0ff, 1.1, 22, 2); pLight.position.set(0, 1.4, -24); scene.add(pLight);
+for(let i=0;i<6;i++){ const lx=-14+i*5.6;
+  cyl(.07,.09,3.2,6, M.metal, lx, 1.6, -22); const g = box(.5,.3,.5, M.glass, lx, 3.3, -22); warm([lx,3.4,-22]); }
+// terrace
+const terrace = new THREE.Mesh(new THREE.PlaneGeometry(46,16), M.stoneD);
+terrace.rotation.x=-Math.PI/2; terrace.position.set(0,.04,-19); terrace.receiveShadow=true; scene.add(terrace);
+
+/* ---------- camera keyframes ---------- */
+/* each: pos + look, t = progress 0..1 */
+const KEYS = [
+  { t:0.00, pos:[-90, 130, 320], look:[0, 10, 0]   },   // sky
+  { t:0.13, pos:[-28, 34, 205],  look:[0, 8, 120]  },   // descend to gates
+  { t:0.24, pos:[0, 4, 196],     look:[0, 4, 150]  },   // through gates
+  { t:0.38, pos:[-10, 5, 90],    look:[0, 7, 0]    },   // fountain approach
+  { t:0.52, pos:[-4, 6, 34],     look:[0, 8, -2]   },   // facade reveal
+  { t:0.62, pos:[13, 3.4, 32],   look:[17, 3, 16]  },   // turn to garage
+  { t:0.72, pos:[17, 2.6, 26],   look:[17, 2.4, 10] },   // into garage
+  { t:0.80, pos:[6, 4, 12],     look:[0, 4, -4]   },   // cross to entrance
+  { t:0.86, pos:[0, 2.8, 3],     look:[0, 3.4, -8] },   // through door
+  { t:0.93, pos:[0, 3.4, -9],    look:[0, 3, -15]  },   // inside great hall
+  { t:1.00, pos:[0, 7, -34],     look:[0, 1, -60]  },   // rise over gardens
+];
+const ease = x => x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2;
+const lerp = (a,b,t) => a+(b-a)*t;
+const lerp3 = (a,b,t) => [lerp(a[0],b[0],t), lerp(a[1],b[1],t), lerp(a[2],b[2],t)];
+
+function cameraAt(p){
+  let i = 0;
+  while (i < KEYS.length-2 && p > KEYS[i+1].t) i++;
+  const a = KEYS[i], b = KEYS[i+1];
+  const f = ease(Math.min(1, Math.max(0, (p - a.t) / (b.t - a.t))));
+  const pos = lerp3(a.pos, b.pos, f), look = lerp3(a.look, b.look, f);
+  // gentle handheld sway
+  const tt = performance.now()*.0004;
+  camera.position.set(pos[0] + Math.sin(tt*3.1)*.18, pos[1] + Math.sin(tt*2.3+1)*.12, pos[2] + Math.cos(tt*2.7)*.18);
+  camera.lookAt(look[0], look[1], look[2]);
+}
+
+/* ---------- captions / HUD ---------- */
+const caps = [...Array(8)].map((_,i)=>document.getElementById('cap'+i));
+const rail = document.getElementById('rail');
+caps.forEach(()=>{ const d=document.createElement('div'); d.className='dot'; rail.appendChild(d); });
+const dots = [...rail.children];
+const counter = document.getElementById('counter');
+const finale = document.getElementById('finale');
+const hint = document.getElementById('hint');
+const sceneRanges = [[0,.12],[.13,.23],[.24,.37],[.38,.51],[.52,.61],[.62,.79],[.80,.92],[.93,1]];
+let activeCap = -1;
+
+function updateHUD(p){
+  let idx = 0;
+  sceneRanges.forEach((r,i)=>{ if (p >= r[0]-0.001) idx = i; });
+  if (idx !== activeCap){
+    caps.forEach((c,i)=>c.classList.toggle('show', i===idx));
+    dots.forEach((d,i)=>d.classList.toggle('on', i===idx));
+    counter.innerHTML = '<b>0'+(idx+1)+'</b> / 08';
+    activeCap = idx;
+  }
+  document.body.classList.toggle('cinema', p > .02 && p < .985);
+  finale.classList.toggle('show', p > .975);
+  hint.style.opacity = p > .03 ? 0 : 1;
+}
+
+/* ---------- scroll -> progress ---------- */
+let progress = 0, target = 0;
+function onScroll(){
+  const max = document.getElementById('scroll-space').offsetHeight - innerHeight;
+  target = Math.min(1, Math.max(0, scrollY / max));
+}
+addEventListener('scroll', onScroll, { passive:true });
+
+/* ---------- mouse parallax ---------- */
+let mx = 0, my = 0;
+addEventListener('mousemove', e => {
+  mx = (e.clientX / innerWidth - .5);
+  my = (e.clientY / innerHeight - .5);
+});
+
+/* ---------- animation ---------- */
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  progress += (target - progress) * .06;              // buttery scrub lag
+  cameraAt(progress);
+  camera.position.x += mx * 1.2; camera.position.y += -my * .8;
+
+  // gate opens 0.12→0.2
+  const go = ease(Math.min(1, Math.max(0, (progress-.12)/.08)));
+  gateL.rotation.y = -go * 1.9; gateR.rotation.y = go * 1.9;
+  // garage door 0.55→0.63
+  const gd = ease(Math.min(1, Math.max(0, (progress-.55)/.08)));
+  gdoor.position.y = 2.4 + gd * 4.4;
+  // front door 0.8→0.86
+  const dd = ease(Math.min(1, Math.max(0, (progress-.80)/.05)));
+  doorPivot.rotation.y = -dd * 1.85;
+  // fountain jet
+  jet.scale.y = 1 + Math.sin(t*6)*.12; jet.position.y = 3 + Math.sin(t*6)*.2;
+  waterDisc.rotation.y = t*.15;
+  // chandelier sway, fire flicker, pool shimmer
+  chand.rotation.z = Math.sin(t*.8)*.03;
+  fire.intensity = 1.6 + Math.sin(t*11)*.3 + Math.sin(t*23)*.15;
+  poolWater.position.y = .32 + Math.sin(t*1.4)*.02;
+  moonDisc.material.color.setHSL(.6, .35, .82 + Math.sin(t*.7)*.04);
+  // headlight glint in garage
+  garage.children.forEach(()=>{});
+
+  updateHUD(progress);
+  renderer.render(scene, camera);
+}
+
+/* ---------- resize ---------- */
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ---------- boot ---------- */
+const fill = document.getElementById('loadfill'), msg = document.getElementById('loadmsg');
+let lp = 0;
+const li = setInterval(()=>{
+  lp = Math.min(100, lp + 6 + Math.random()*10);
+  fill.style.width = lp + '%';
+  if (lp > 55) msg.textContent = 'Lighting the chandeliers';
+  if (lp > 85) msg.textContent = 'Opening the gates';
+  if (lp >= 100){
+    clearInterval(li);
+    setTimeout(()=>{
+      document.getElementById('loader').classList.add('done');
+      caps[0].classList.add('show'); dots[0].classList.add('on');
+      animate();
+    }, 500);
+  }
+}, 90);
+</script>
+</body>
+</html>
